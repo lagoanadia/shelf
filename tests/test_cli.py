@@ -33,6 +33,46 @@ class ListCommandTest(ShelfTestCase):
             "#2 [reading] Kindred by Octavia E. Butler",
         ])
 
+    def test_status_shows_only_matching_books_in_the_same_order(self):
+        for status in ("to-read", "reading", "done"):
+            self.shelf("add", f"First {status}", "A", "--status", status)
+        for status in ("to-read", "reading", "done"):
+            self.shelf("add", f"Second {status}", "B", "--status", status)
+
+        for first_id, status in enumerate(("to-read", "reading", "done"), start=1):
+            with self.subTest(status=status):
+                result = self.shelf("list", "--status", status)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), [
+                    f"#{first_id} [{status}] First {status} by A",
+                    f"#{first_id + 3} [{status}] Second {status} by B",
+                ])
+
+    def test_status_with_no_match_names_the_requested_status(self):
+        self.shelf("add", "Dune", "Frank Herbert")
+
+        for status in ("reading", "done"):
+            with self.subTest(status=status):
+                result = self.shelf("list", "--status", status)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, f"No books with status {status}.\n")
+
+    def test_status_on_an_empty_shelf_reports_no_match(self):
+        result = self.shelf("list", "--status", "reading")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "No books with status reading.\n")
+
+    def test_an_invalid_status_is_a_usage_error_listing_the_valid_values(self):
+        result = self.shelf("list", "--status", "finished")
+
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        for status in ("to-read", "reading", "done"):
+            self.assertIn(status, result.stderr)
+
 
 class StartAndFinishCommandTest(ShelfTestCase):
     def test_start_then_finish_a_book(self):
